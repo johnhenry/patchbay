@@ -105,3 +105,15 @@ test("wirePath keeps a minimum handle for very short wires and honors directions
   assert.ok(down[3] > 0, "leaves downward");
   assert.ok(down[5] < 100, "enters from above");
 });
+
+test("non-finite x, y and zoom are rejected on creation and in set()", () => {
+  for (const bad of [NaN, Infinity, -Infinity]) {
+    for (const name of ["x", "y", "zoom"]) {
+      assert.throws(() => createViewport({ [name]: bad }), RangeError, `createViewport ${name} ${bad}`);
+      assert.throws(() => createViewport().set({ [name]: bad }), RangeError, `set ${name} ${bad}`);
+    }
+  }
+  const vp = createViewport({ maxZoom: 3 });
+  assert.equal(vp.zoomTo(Infinity).zoom, 3, "zoomTo still clamps");
+  assert.equal(vp.zoomAt({ x: 0, y: 0 }, 0).zoom, 0.1, "zoomAt still clamps");
+});

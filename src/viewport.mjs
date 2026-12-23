@@ -18,7 +18,9 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
  */
 export function createViewport({ x = 0, y = 0, zoom = 1, minZoom = 0.1, maxZoom = 4 } = {}) {
   if (!(minZoom > 0) || !(maxZoom >= minZoom)) throw new RangeError("createViewport: need 0 < minZoom <= maxZoom");
-  const state = { x, y, zoom: clamp(zoom, minZoom, maxZoom) };
+  const state = { x: x ?? 0, y: y ?? 0, zoom: zoom ?? 1 };
+  if (!Object.values(state).every(Number.isFinite)) throw new RangeError("createViewport: non-finite value");
+  state.zoom = clamp(state.zoom, minZoom, maxZoom);
   const listeners = new Set();
   const emit = () => {
     const snapshot = { ...state };
@@ -47,8 +49,10 @@ export function createViewport({ x = 0, y = 0, zoom = 1, minZoom = 0.1, maxZoom 
     set(next = {}) {
       const nx = next.x ?? state.x;
       const ny = next.y ?? state.y;
-      const nz = clamp(next.zoom ?? state.zoom, minZoom, maxZoom);
-      if (![nx, ny, nz].every(Number.isFinite)) throw new RangeError("viewport.set: non-finite value");
+      const zoom = next.zoom ?? state.zoom;
+      // Check before clamping: clamp() would turn Infinity into maxZoom.
+      if (![nx, ny, zoom].every(Number.isFinite)) throw new RangeError("viewport.set: non-finite value");
+      const nz = clamp(zoom, minZoom, maxZoom);
       if (nx === state.x && ny === state.y && nz === state.zoom) return vp;
       Object.assign(state, { x: nx, y: ny, zoom: nz });
       emit();
@@ -288,11 +292,23 @@ export function attachViewport(viewport, { container, world, wheel = "pan", whee
     endDrag(event.pointerId);
   };
 
+  // A Space or middle-button drag that starts on content is a pan, not a drag
+  // of that content: take the event before the content's own handlers see it.
+  // Only for the default policy; a custom panOnDrag keeps normal propagation.
+  const onPointerDownCapture = (event) => {
+    if (panOnDrag || event.target === container || drag || pinch || ignored(event)) return;
+    if (!(event.button === 1 || (event.button === 0 && spaceDown))) return;
+    onPointerDown(event);
+    event.stopPropagation();
+  };
+
   const editable = (el) => el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
   const onKeyDown = (event) => {
     if (event.key === " " && !editable(event.target)) {
       spaceDown = true;
       container.dataset.patchbaySpace = "";
+      // On the focused stage, Space would otherwise scroll the page.
+      if (event.target === container && (keyboard || !panOnDrag)) event.preventDefault();
     }
     if (!keyboard || event.target !== container) return;
     const r = container.getBoundingClientRect();
@@ -314,20 +330,27 @@ export function attachViewport(viewport, { container, world, wheel = "pan", whee
       action();
     }
   };
+  const releaseSpace = () => {
+    spaceDown = false;
+    delete container.dataset.patchbaySpace;
+  };
   const onKeyUp = (event) => {
-    if (event.key === " ") {
-      spaceDown = false;
-      delete container.dataset.patchbaySpace;
-    }
+    if (event.key === " ") releaseSpace();
   };
 
   container.addEventListener("wheel", onWheel, { passive: false });
+  container.addEventListener("pointerdown", onPointerDownCapture, true);
   container.addEventListener("pointerdown", onPointerDown);
   container.addEventListener("pointermove", onPointerMove);
   container.addEventListener("pointerup", onPointerUp);
   container.addEventListener("pointercancel", onPointerUp);
   doc.addEventListener("keydown", onKeyDown);
   doc.addEventListener("keyup", onKeyUp);
+  // Content that stops propagation must not leave a pointer stuck as active.
+  doc.addEventListener("pointerup", onPointerUp, true);
+  doc.addEventListener("pointercancel", onPointerUp, true);
+  // The keyup is never delivered if the window loses focus while Space is held.
+  doc.defaultView?.addEventListener("blur", releaseSpace);
 
   const toWorld = (clientX, clientY) => viewport.toWorld(local(clientX, clientY));
   const coordinates = { toWorld, toStage: toWorld, scale: () => viewport.zoom, toLocal: local };
@@ -339,13 +362,20 @@ export function attachViewport(viewport, { container, world, wheel = "pan", whee
       container.style.touchAction = priorTouchAction;
       touches.clear();
       pinch = null;
+      drag = null;
+      releaseSpace();
+      delete container.dataset.patchbayPanning;
       container.removeEventListener("wheel", onWheel);
+      container.removeEventListener("pointerdown", onPointerDownCapture, true);
       container.removeEventListener("pointerdown", onPointerDown);
       container.removeEventListener("pointermove", onPointerMove);
       container.removeEventListener("pointerup", onPointerUp);
       container.removeEventListener("pointercancel", onPointerUp);
       doc.removeEventListener("keydown", onKeyDown);
       doc.removeEventListener("keyup", onKeyUp);
+      doc.removeEventListener("pointerup", onPointerUp, true);
+      doc.removeEventListener("pointercancel", onPointerUp, true);
+      doc.defaultView?.removeEventListener("blur", releaseSpace);
     },
   };
 }
