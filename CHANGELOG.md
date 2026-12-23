@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+PR #5.
+
 - **Space on the focused stage no longer scrolls the page.**
 - **A Space or middle-button drag that starts over content pans only.** The content no longer receives that `pointerdown`, so it is not dragged at the same time. `data-patchbay-ignore` content and a custom `panOnDrag` are unaffected.
 - A held Space is released when the window loses focus, and `detach()` removes `data-patchbay-space` and `data-patchbay-panning`.
