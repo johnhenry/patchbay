@@ -30,7 +30,7 @@ Zero dependencies. ESM. The viewport math and `wirePath()` run anywhere; the ges
 npm install @johnhenry/patchbay
 ```
 
-**Provenance:** a new package, never published under another name. Under npm's caret rules `^0.0.0` matches only `0.0.0`, so pin exactly until a deliberate `0.1.0`.
+**Provenance:** a new package, never published under another name.
 
 ## Quick start
 
@@ -101,7 +101,7 @@ A complete page: [`examples/04-cards-and-wires-in-a-browser/`](examples/04-cards
 `attachViewport(viewport, { container, world, wheel = "pan", wheelZoomSpeed, panOnDrag, keyboard = true })` returns `{ coordinates, detach }` and:
 
 - **wheel** pans and ⌘+wheel zooms about the cursor; `wheel: "zoom"` swaps those two. Ctrl+wheel and trackpad pinch (which browsers report as a Ctrl wheel) always zoom, at the same rate as ⌘+wheel. A mouse-wheel notch is capped to a modest zoom step (about 1.35×; `wheelZoomSpeed` defaults to `0.006`) so it doesn't jump.
-- **drag** pans when `panOnDrag(event)` returns true; by default the middle button, a drag with Space held, or a primary drag that starts on empty canvas: the stage, the world element or the wire layer (not on your content).
+- **drag** pans when `panOnDrag(event)` returns true; by default the middle button, a drag with Space held, or a primary drag that starts on empty canvas: the stage, the world element or the wire layer (not on your content). A Space or middle-button drag also pans when it starts over content, and that content does not receive the `pointerdown` (a custom `panOnDrag` leaves event propagation alone). Holding Space while the stage itself has focus does not scroll the page.
 - **touch**: two fingers pinch-zoom about their midpoint (`zoomAt(midpoint, distanceNow / distanceBefore)`) and pan with it (the midpoint's travel). A second finger cancels a one-finger pan, and the remaining finger does not resume it; lift both and start again. Touches that start inside `data-patchbay-ignore` content are left alone. Mouse and pen behaviour, and one-finger touch panning, are unchanged. `attachViewport` sets `touch-action: none` on the container (restored on `detach()`) so the browser does not claim the gesture; a scrollable `data-patchbay-ignore` child keeps its own touch scrolling.
 - **keyboard**, while the stage has focus: `+`/`=`/`-` zoom, `0` resets to 100%, arrows pan (Shift for bigger steps).
 - **`data-patchbay-ignore`** on any element inside the stage gives it back its own wheel and drag: a scrollable output panel, a map, an interactive animation camera.

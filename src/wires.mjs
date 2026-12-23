@@ -159,10 +159,16 @@ export function connectDrag({ svg, from, event, toWorld, hitTest = () => undefin
   let hovered;
   let done = false;
 
+  // null and false mean "no target", the same as undefined.
+  const targetAt = (clientX, clientY) => {
+    const hit = hitTest(clientX, clientY);
+    return hit === null || hit === false ? undefined : hit;
+  };
+
   const move = (clientX, clientY) => {
     const p = toWorld(clientX, clientY);
     path.setAttribute("d", wirePath(from, p, shape));
-    const target = hitTest(clientX, clientY);
+    const target = targetAt(clientX, clientY);
     if (target !== hovered) {
       hovered = target;
       onHover?.(target);
@@ -186,9 +192,9 @@ export function connectDrag({ svg, from, event, toWorld, hitTest = () => undefin
   const onUp = (e) => {
     if (e.pointerId !== pointerId) return;
     const p = move(e.clientX, e.clientY);
-    const target = hitTest(e.clientX, e.clientY);
+    const target = targetAt(e.clientX, e.clientY);
     finish();
-    if (target !== undefined && target !== null && target !== false) onConnect?.(target, p);
+    if (target !== undefined) onConnect?.(target, p);
     else onDrop?.(p);
   };
   const onCancelEvent = (e) => {

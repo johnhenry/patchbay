@@ -307,3 +307,116 @@ test("anchorOf measures an element's side in world units", () => {
   assert.deepEqual(anchorOf(el, halfZoom, { side: "right" }), { x: 55, y: 20 });
   assert.deepEqual(anchorOf(el, halfZoom, { side: "left", offset: 10 }), { x: 5, y: 25 });
 });
+
+const key = (target, type, init) => {
+  const event = new window.KeyboardEvent(type, { bubbles: true, cancelable: true, ...init });
+  target.dispatchEvent(event);
+  return event;
+};
+
+test("Space on the focused stage does not scroll the page; elsewhere it is left alone", () => {
+  const { container, world } = stage();
+  const button = document.createElement("button");
+  world.append(button);
+  const input = document.createElement("input");
+  world.append(input);
+  const { detach } = attachViewport(createViewport(), { container, world });
+  assert.equal(key(container, "keydown", { key: " " }).defaultPrevented, true);
+  assert.equal(key(container, "keydown", { key: " " }).defaultPrevented, true, "auto-repeat too");
+  key(container, "keyup", { key: " " });
+  for (const target of [button, input, document.body]) {
+    assert.equal(key(target, "keydown", { key: " " }).defaultPrevented, false, target.tagName);
+    key(target, "keyup", { key: " " });
+  }
+  detach();
+});
+
+test("a Space or middle-button drag over content pans without reaching the content's handlers", () => {
+  const { container, world } = stage();
+  const card = document.createElement("div");
+  const pane = document.createElement("div");
+  pane.setAttribute("data-patchbay-ignore", "");
+  world.append(card, pane);
+  let cardDowns = 0;
+  let paneDowns = 0;
+  card.addEventListener("pointerdown", () => cardDowns++);
+  pane.addEventListener("pointerdown", () => paneDowns++);
+  const vp = createViewport();
+  const { detach } = attachViewport(vp, { container, world });
+
+  key(document.body, "keydown", { key: " " });
+  pointer(card, "pointerdown", { clientX: 0, clientY: 0 });
+  pointer(container, "pointermove", { clientX: 30, clientY: 10 });
+  pointer(container, "pointerup", {});
+  assert.deepEqual([vp.x, vp.y, cardDowns], [30, 10, 0]);
+  pointer(pane, "pointerdown", {});
+  assert.equal(paneDowns, 1, "ignored content keeps its own drag");
+  key(document.body, "keyup", { key: " " });
+
+  pointer(card, "pointerdown", { button: 1, clientX: 0, clientY: 0 });
+  pointer(container, "pointermove", { clientX: 5, clientY: 5 });
+  pointer(container, "pointerup", {});
+  assert.deepEqual([vp.x, vp.y, cardDowns], [35, 15, 0]);
+
+  pointer(card, "pointerdown", {});
+  assert.equal(cardDowns, 1, "a plain primary drag still reaches the content");
+  detach();
+});
+
+test("a window blur releases a held Space", () => {
+  const { container, world } = stage();
+  const card = document.createElement("div");
+  world.append(card);
+  const vp = createViewport();
+  const { detach } = attachViewport(vp, { container, world });
+  key(document.body, "keydown", { key: " " });
+  window.dispatchEvent(new window.Event("blur"));
+  assert.equal("patchbaySpace" in container.dataset, false);
+  pointer(card, "pointerdown", { clientX: 0, clientY: 0 });
+  pointer(container, "pointermove", { clientX: 50, clientY: 0 });
+  pointer(container, "pointerup", {});
+  assert.equal(vp.x, 0);
+  detach();
+});
+
+test("detach removes the state attributes it set", () => {
+  const { container, world } = stage();
+  const { detach } = attachViewport(createViewport(), { container, world });
+  key(document.body, "keydown", { key: " " });
+  pointer(world, "pointerdown", {});
+  assert.equal("patchbaySpace" in container.dataset && "patchbayPanning" in container.dataset, true);
+  detach();
+  assert.equal("patchbaySpace" in container.dataset, false);
+  assert.equal("patchbayPanning" in container.dataset, false);
+});
+
+test("a touch whose pointerup is stopped by content does not stay active", () => {
+  for (const type of ["pointerup", "pointercancel"]) {
+    const { container, world } = stage();
+    const card = document.createElement("div");
+    world.append(card);
+    card.addEventListener(type, (event) => event.stopPropagation());
+    const vp = createViewport();
+    const { detach } = attachViewport(vp, { container, world });
+    touch(card, "pointerdown", 1, 300, 300);
+    touch(card, type, 1, 300, 300);
+    touch(world, "pointerdown", 2, 500, 300);
+    touch(container, "pointermove", 2, 550, 300);
+    assert.deepEqual(vp.get(), { x: 50, y: 0, zoom: 1 }, `${type}: the next finger pans, it does not pinch`);
+    touch(container, "pointerup", 2, 550, 300);
+    detach();
+  }
+});
+
+test("a hitTest that returns null or false is no target for onHover", () => {
+  for (const nothing of [null, false]) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    document.body.append(svg);
+    const hovers = [];
+    const drops = [];
+    const start = new window.PointerEvent("pointerdown", { pointerId: 9, clientX: 0, clientY: 0 });
+    connectDrag({ svg, from: { x: 0, y: 0 }, event: start, toWorld: (x, y) => ({ x, y }), hitTest: () => nothing, onHover: (t) => hovers.push(t), onDrop: (p) => drops.push(p.x) });
+    document.dispatchEvent(new window.PointerEvent("pointerup", { pointerId: 9, clientX: 40, clientY: 0 }));
+    assert.deepEqual([hovers, drops], [[], [40]]);
+  }
+});
