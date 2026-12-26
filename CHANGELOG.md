@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-26)
 
-PR #5.
+Fixes from the 2026-12 audit (#5). A minor release because three of them can need a change in your code; see Upgrading.
 
 - **Space on the focused stage no longer scrolls the page.**
 - **A Space or middle-button drag that starts over content pans only.** The content no longer receives that `pointerdown`, so it is not dragged at the same time. `data-patchbay-ignore` content and a custom `panOnDrag` are unaffected.
@@ -12,6 +12,10 @@ PR #5.
 - `createViewport()` and `set()` throw a `RangeError` for non-finite `x`, `y` or `zoom` (`createViewport` accepted `NaN`; `set({ zoom: Infinity })` clamped to `maxZoom`).
 - `connectDrag()`: a `hitTest` that returns `null` or `false` no longer calls `onHover` with that value.
 - Development only: happy-dom 21 (closes #4).
+- **Upgrading:** `^0.1.0` doesn't reach `0.2.0`; change the range.
+  - If content on the stage has its own middle-button or Space-drag handling, mark it `data-patchbay-ignore`, or pass your own `panOnDrag`: with the default policy that content no longer gets the `pointerdown`.
+  - In TypeScript, import wire types (`Wires`, `WireShape`, ...) from `@johnhenry/patchbay/wires` or the main entry, and viewport types from `/viewport` or the main entry. Each subpath used to declare both.
+  - `createViewport({ zoom: NaN })` and `set({ zoom: Infinity })` throw now; pass a finite number (`viewport.maxZoom` for the largest zoom).
 
 ## 0.1.0 (2026-10-16)
 
